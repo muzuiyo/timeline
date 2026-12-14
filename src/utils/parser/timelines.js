@@ -5,99 +5,35 @@ import {
 } from "./common.js";
 import { collectAction, progressAction } from "../../type.js";
 
-// 什么神人代码:D
-function generateProgressItem(timeline, format, type, username, createdTime) {
-  let epsTotal;
-  let epsUpdate;
-  let volsTotal;
-  let volsUpdate;
-  let subject;
-  let subjectType;
-  if (timeline.memo.progress.single) {
-    epsUpdate = timeline.memo.progress.single.episode.sort;
-    subject = timeline.memo.progress.single.subject;
-    subjectType = subject.type;
-    switch (format) {
-      case "json":
-        return timeline;
-      case "txt":
-        let txtTimeline = "";
-        txtTimeline = `[${createdTime}] - [进度更新] ${progressAction[subjectType][type]}「${subject.name}」`;
-        if (epsUpdate !== 0) {
-          txtTimeline = txtTimeline + `第 ${epsUpdate} 话`;
-        }
-        return txtTimeline;
-      case "excel":
-        let excelTimeline = "";
-        excelTimeline = `${createdTime},进度更新,${progressAction[subjectType][type]}「${subject.name}」`;
-        if (epsUpdate !== 0) {
-          excelTimeline = excelTimeline + `第 ${epsUpdate} 话`;
-        }
-        return excelTimeline;
-      case "pdf":
-        let status = "";
-        status = `${progressAction[subjectType][type]}「${subject.name}」`;
-        if (epsUpdate !== 0) {
-          status = status + `第 ${epsUpdate} 话`;
-        }
-        let timelineItem = {};
-        timelineItem.id = timeline.id;
-        timelineItem.type = "进度更新";
-        timelineItem.username = username;
-        timelineItem.status = status;
-        timelineItem.subject = subject;
-        timelineItem.createdTime = createdTime;
-        return timelineItem;
-      default:
-        return timeline;
-    }
+function formatNames(items, getName) {
+  let names = "";
+  for (const item of items) {
+    if (names) names += "、";
+    names += `「${getName(item)}」`;
   }
-  epsTotal = timeline.memo.progress.batch.epsTotal;
-  epsUpdate = timeline.memo.progress.batch.epsUpdate;
-  volsTotal = timeline.memo.progress.batch.volsTotal;
-  volsUpdate = timeline.memo.progress.batch.volsUpdate;
-  subject = timeline.memo.progress.batch.subject;
-  subjectType = subject.type;
+  return names;
+}
+
+function generateProgressItem(timeline, format, type, username, createdTime) {
+  const { single, batch } = timeline.memo.progress;
+  const { subject } = single || batch;
+  let status = `${progressAction[subject.type][type]}「${subject.name}」`;
+  if (single) {
+    const episode = single.episode.sort;
+    if (episode !== 0) status += `第 ${episode} 话`;
+  } else {
+    const { epsUpdate, epsTotal, volsUpdate, volsTotal } = batch;
+    if (epsUpdate !== 0) status += `第 ${epsUpdate} of ${epsTotal} 话`;
+    if (volsUpdate !== 0) status += `第 ${volsUpdate} of ${volsTotal} 卷`;
+  }
+
   switch (format) {
-    case "json":
-      return timeline;
     case "txt":
-      let txtTimeline = "";
-      txtTimeline = `[${createdTime}] - [进度更新] ${progressAction[subjectType][type]}「${subject.name}」`;
-      if (epsUpdate !== 0) {
-        txtTimeline = txtTimeline + `第 ${epsUpdate} of ${epsTotal} 话`;
-      }
-      if (volsUpdate !== 0) {
-        txtTimeline = txtTimeline + `第 ${volsUpdate} of ${volsTotal} 卷`;
-      }
-      return txtTimeline;
+      return `[${createdTime}] - [进度更新] ${status}`;
     case "excel":
-      let excelTimeline = "";
-      excelTimeline = `${createdTime},进度更新,${progressAction[subjectType][type]}「${subject.name}」`;
-      if (epsUpdate !== 0) {
-        excelTimeline = excelTimeline + `第 ${epsUpdate} of ${epsTotal} 话`;
-      }
-      if (volsUpdate !== 0) {
-        excelTimeline = excelTimeline + `第 ${volsUpdate} of ${volsTotal} 卷`;
-      }
-      return excelTimeline;
+      return `${createdTime},进度更新,${status}`;
     case "pdf":
-      let status = "";
-      status = `${progressAction[subjectType][type]}「${subject.name}」`;
-      if (epsUpdate !== 0) {
-        status = status + `第 ${epsUpdate} of ${epsTotal} 话`;
-      }
-      if (volsUpdate !== 0) {
-        status = status + `第 ${volsUpdate} of ${volsTotal} 卷`;
-      }
-      let timelineItem = {};
-      timelineItem.id = timeline.id;
-      timelineItem.type = "进度更新";
-      timelineItem.username = username;
-      timelineItem.status = status;
-      timelineItem.subject = subject;
-      timelineItem.createdTime = createdTime;
-      return timelineItem;
+      return { id: timeline.id, type: "进度更新", username, status, subject, createdTime };
     default:
       return timeline;
   }
@@ -110,11 +46,7 @@ function generateCollectionItem(timeline, format, type, username, createdTime) {
   // 只返回状态信息
   // TODO 处理多条目其他信息
   if (subject.length > 1) {
-    let subjectNames = "";
-    subject.forEach((s, index) => {
-      if (index > 0) subjectNames = subjectNames + "、";
-      subjectNames = subjectNames + "「" + s.subject.name + "」";
-    });
+    const subjectNames = formatNames(subject, item => item.subject.name);
     let numberInfo = "";
     if (type === 13 || type === 14) {
       numberInfo = "";
@@ -206,11 +138,7 @@ function generatePersonItem(timeline, format, type, username, createdTime) {
   // 只返回状态信息
   // TODO 处理多条目其他信息
   if (cp.length > 1) {
-    let cpNames = "";
-    cp.forEach((c, index) => {
-      if (index > 0) cpNames = cpNames + "、";
-      cpNames = cpNames + "「" + c.name + "」";
-    });
+    const cpNames = formatNames(cp, person => person.name);
     let numberInfo = cp.length + "个人物";
     switch (format) {
       case "json":
@@ -358,11 +286,7 @@ export function parseTimelineByCatAndType(timeline, format, username = "") {
             // 处理添加好友逻辑
             // TODO 处理多位好友信息
             const friends = timeline.memo.daily.users;
-            let friendsName = "";
-            friends.forEach((f, index) => {
-              if(index > 0) friendsName = friendsName + "、";
-              friendsName = friendsName + "「" + f.nickname + "」";
-            });
+            const friendsName = formatNames(friends, friend => friend.nickname);
             let addFriendsInfo = "";
             if(friends.length > 1) {
               addFriendsInfo = "将 " + friendsName + `${friends.length} 位成员加为了好友`;
@@ -405,11 +329,7 @@ export function parseTimelineByCatAndType(timeline, format, username = "") {
             // 处理加入小组逻辑
             // TODO 处理加入多个小组信息
             const groups = timeline.memo.daily.groups;
-            let groupsName = "";
-            groups.forEach((f, index) => {
-              if(index > 0) groupsName = groupsName + "、";
-              groupsName = groupsName + "「" + f.title + "」";
-            });
+            const groupsName = formatNames(groups, group => group.title);
             let addgroupsInfo = "";
             if(groups.length > 1) {
               addgroupsInfo = "加入了" + groupsName + `${groups.length} 个小组`;

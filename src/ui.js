@@ -3,7 +3,6 @@ import { exportTimelines } from "./core.js";
 import { formats } from "./type.js";
 
 export function showTsukkomiMenu(username) {
-  event.preventDefault();
   let checkboxes = [];
   // 如果已有菜单，先移除
   const existingMenu = document.getElementById("tsukkomi-export-menu");
@@ -15,38 +14,16 @@ export function showTsukkomiMenu(username) {
   // 创建样式元素
   const style = document.createElement("style");
   style.textContent = `
-    #tsukkomi-export-menu {
-      background-color: #ffffff;
-      color: #333333;
-      border: 1px solid #e0e0e0;
-    }
-    
-    #tsukkomi-export-loading-box {
-      background-color: #ffffff;
-      color: #333333;
-      border: 1px solid #e0e0e0;
-    }
-    
+    #tsukkomi-export-menu,
+    #tsukkomi-export-loading-box,
     #tsukkomi-export-result-box {
       background-color: #ffffff;
       color: #333333;
       border: 1px solid #e0e0e0;
     }
     
-    [data-theme="dark"] #tsukkomi-export-menu {
-      background-color: #1e1e1e;
-      color: #e0e0e0;
-      border: 1px solid #444444;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-    }
-
-    [data-theme="dark"] #tsukkomi-export-loading-box {
-      background-color: #1e1e1e;
-      color: #e0e0e0;
-      border: 1px solid #444444;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-    }
-
+    [data-theme="dark"] #tsukkomi-export-menu,
+    [data-theme="dark"] #tsukkomi-export-loading-box,
     [data-theme="dark"] #tsukkomi-export-result-box {
       background-color: #1e1e1e;
       color: #e0e0e0;
@@ -111,8 +88,6 @@ export function showTsukkomiMenu(username) {
       margin-top: 5px;
     }
   `;
-  document.head.appendChild(style);
-
   // 创建遮罩层
   const overlay = document.createElement("div");
   overlay.style.cssText = `
@@ -128,6 +103,7 @@ export function showTsukkomiMenu(username) {
 
   // 创建菜单容器
   const menu = document.createElement("div");
+  menu.appendChild(style);
   menu.id = "tsukkomi-export-menu";
   menu.style.cssText = `
     position: fixed;
@@ -216,15 +192,7 @@ export function showTsukkomiMenu(username) {
       button.style.transform = "translateY(0)";
       button.style.boxShadow = "none";
     };
-    button.onclick = () => {
-      const selectedBoxes = [];
-      checkboxes.forEach(checkbox => {
-        if (checkbox.checked) {
-          selectedBoxes.push(checkbox);
-        }
-      });
-      exportTimelines(format.name.toLowerCase(), selectedBoxes, username);
-    };
+    button.onclick = () => exportTimelines(format.name.toLowerCase(), checkboxes, username);
     return button;
   });
   formatButtons.forEach((btn) => buttonContainer.appendChild(btn));
@@ -299,10 +267,12 @@ export function showTsukkomiMenu(username) {
     font-size: 13px;
     flex: 1;
   `;
-  closeBtn.onclick = () => {
+  function closeMenu() {
     menu.remove();
     overlay.remove();
-  };
+  }
+  closeBtn.onclick = closeMenu;
+  overlay.onclick = closeMenu;
 
   // 组装菜单内容
   actionContainer.appendChild(closeBtn);
@@ -319,22 +289,12 @@ export function showTsukkomiMenu(username) {
   // 添加到页面
   document.body.appendChild(overlay);
   document.body.appendChild(menu);
-
-  // 点击遮罩层关闭
-  overlay.onclick = () => {
-    menu.remove();
-    overlay.remove();
-  };
 }
 
-// 显示加载提示
-export function showLoading(message = "正在导出，请稍候...") {
-  // 移除现有加载提示
-  hideLoading();
-  
-  // 创建遮罩层
+function createDialogOverlay(id) {
+  document.getElementById(id)?.remove();
   const overlay = document.createElement("div");
-  overlay.id = "tsukkomi-export-overlay";
+  overlay.id = id;
   overlay.style.cssText = `
     position: fixed;
     top: 0;
@@ -347,6 +307,12 @@ export function showLoading(message = "正在导出，请稍候...") {
     justify-content: center;
     align-items: center;
   `;
+  return overlay;
+}
+
+// 显示加载提示
+export function showLoading(message = "正在导出，请稍候...") {
+  const overlay = createDialogOverlay("tsukkomi-export-overlay");
 
   // 创建加载框
   const loadingBox = document.createElement("div");
@@ -385,7 +351,7 @@ export function showLoading(message = "正在导出，请稍候...") {
       100% { transform: rotate(360deg); }
     }
   `;
-  document.head.appendChild(style);
+  loadingBox.appendChild(style);
 
   loadingBox.appendChild(loadingText);
   loadingBox.appendChild(spinner);
@@ -395,27 +361,7 @@ export function showLoading(message = "正在导出，请稍候...") {
 
 // 显示完成提示
 export function showResult(type = "success") {
-  // 移除可能已存在的提示
-  const existingOverlay = document.getElementById("tsukkomi-export-result-overlay");
-  if (existingOverlay) {
-    existingOverlay.remove();
-  }
-
-  // 创建遮罩层
-  const overlay = document.createElement("div");
-  overlay.id = "tsukkomi-export-result-overlay";
-  overlay.style.cssText = `
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.5);
-    z-index: 9999;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-  `;
+  const overlay = createDialogOverlay("tsukkomi-export-result-overlay");
 
   // 创建结果框
   const resultBox = document.createElement("div");
