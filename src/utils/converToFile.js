@@ -1,115 +1,62 @@
 import { parseTimelineByCatAndType } from "./parser/timelines.js";
 import { generateTimelineItemToHtml } from "./pdf/item.js";
 
-const areObjectsEqualAsString = (obj1, obj2) => {
-  return JSON.stringify(obj1) === JSON.stringify(obj2);
-};
-
-export function converToTxt(timelines, filename) {
-  let txt = "";
-  timelines.forEach((timeline) => {
-    const txtTimeline = parseTimelineByCatAndType(timeline, "txt");
-    if (!areObjectsEqualAsString(txtTimeline, timeline)) {
-      txt = txt + txtTimeline + "\n";
+export async function downloadTimelines(pages, format, username) {
+  const parts = [];
+  const html = format === "html";
+  for await (const page of pages) {
+    if (format === "json") {
+      parts.push(...page);
+      continue;
     }
-  });
-  return downloadTXTFile(txt, filename);
-}
 
-export function converToExcel(timelines, filename) {
-  let excelHeader = "时间,活动类型,内容,评论\n";
-  let excelContent = "";
-  timelines.forEach((timeline) => {
-    const excelTimeline = parseTimelineByCatAndType(timeline, "excel");
-    if (!areObjectsEqualAsString(excelTimeline, timeline)) {
-      excelContent = excelContent + excelTimeline + "\n";
+    let text = "";
+    for (const timeline of page) {
+      const item = parseTimelineByCatAndType(timeline, html ? "pdf" : format, username);
+      if (item === timeline) continue; // 解析器对不支持的类型返回原对象
+      text += (html ? generateTimelineItemToHtml(item) : item) + "\n";
     }
-  });
-  let excel = excelHeader + excelContent;
-  return downloadExcelFile(excel, filename);
+    if (text) parts.push(text);
+  }
+
+  const name = `timelines_${username}_${Date.now()}`;
+  switch (format) {
+    case "json":
+      return download([JSON.stringify(parts, null, 2)], `${name}.json`, "application/json");
+    case "txt":
+      return download(parts, `${name}.txt`, "text/plain");
+    case "excel":
+      parts.unshift("\uFEFF时间,活动类型,内容,评论\n");
+      return download(parts, `${name}.csv`, "text/csv");
+    case "html":
+      parts.unshift(htmlHeader);
+      parts.push("</body></html>");
+      return download(parts, `${name}.html`, "text/html");
+    default:
+      throw new Error(`未知的导出格式: ${format}`);
+  }
 }
 
-export async function converToPDF(timelines, filename, username = "") {
-  let pdfContent = "";
-  timelines.forEach((timeline) => {
-    const pdftimeline = parseTimelineByCatAndType(timeline, "pdf", username);
-    if (!areObjectsEqualAsString(pdftimeline, timeline)) {
-      pdfContent = pdfContent + generateTimelineItemToHtml(pdftimeline) + "\n";
-    }
-  });
-  return downloadPdfFile(pdfContent, filename);
-}
-
-// 下载 JSON 文件
-export function downloadJSONFile(data, filename) {
+function download(parts, filename, type) {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(
-    new Blob([data], { type: "application/json" }),
-  );
   link.download = filename;
+  const url = URL.createObjectURL(new Blob(parts, { type: `${type};charset=utf-8` }));
   try {
+    link.href = url;
     link.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(link.href);
-    }, 1000);
-  } catch (error) {
-    console.error("下载 JSON 文件失败:", error);
-    return false;
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  return true;
 }
 
-// 下载 TXT 文件
-export function downloadTXTFile(data, filename) {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(
-    new Blob([data], { type: "text/plain;charset=utf-8" }),
-  );
-  link.download = filename;
-  try {
-    link.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(link.href);
-    }, 1000);
-  } catch (error) {
-    console.error("下载 TXT 文件失败:", error);
-    return false;
-  }
-  return true;
-}
-
-// 下载 EXCLE 文件，只支持传入 string
-export function downloadExcelFile(data, filename) {
-  let csvContent = data;
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(
-    new Blob([`\uFEFF${csvContent}`], { type: "text/csv;charset=utf-8;" }),
-  );
-  link.download = filename;
-  try {
-    link.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(link.href);
-    }, 1000);
-  } catch (error) {
-    console.error("下载 EXCEL 文件失败:", error);
-    return false;
-  }
-  return true;
-}
-
-// 只支持传入html
-export async function downloadPdfFile(data, filename) {
-  const container = document.createElement("div");
-  // 添加样式
-  if (document.getElementById("export-timeline-pdf-container")) {
-    document.body.removeChild(
-      document.getElementById("export-timeline-pdf-container"),
-    );
-  }
-  container.id = "export-timeline-pdf-container";
-  const style = document.createElement("style");
-  const styleText = `
+const htmlHeader = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src https://proxy.lain.today">
+  <title>Bangumi Timeline</title>
+  <style>
     .pdftimeline-item {
         width: 100%;
         padding: 10px;
@@ -262,65 +209,7 @@ export async function downloadPdfFile(data, filename) {
           filter: none !important;
           mix-blend-mode: normal !important;
       }
-    }`;
-  style.textContent = styleText;
-
-  container.innerHTML = data.toString();
-  container.appendChild(style);
-
-  let htmlContent = `
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Document</title>
-    </head>
-    <body>
-        ${container.innerHTML}
-    </body>
-    </html>
-  `;
-
-  // 打印 Container
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(
-    new Blob([htmlContent], { type: "text/html" }),
-  );
-  try {
-    link.download = filename.replace("pdf", "html");
-    const printWindow = window.open('', '_blank');
-    printWindow.document.write(htmlContent);
-  }
-  catch (error) {
-    console.error("无法打开新窗口:", error);
-  }
-  try {
-    // 于是我放弃了PDF:D
-    // generatePdf(htmlContent);
-    link.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(link.href);
-      printWindow.alert("HTML 文件已下载");
-    }, 1000);
-  } 
-  catch (error) {
-    console.error("下载文件失败:", error);
-    return false;
-  }
-  return true;
-}
-
-// TODO 解决 PDF 文本不能复制问题
-async function generatePdf(html) {
-  const printWindow = window.open('', '_blank');
-  printWindow.document.write(html);
-  printWindow.document.close();
-  await new Promise(resolve => {
-    printWindow.onload = resolve;
-  });
-  const printStyles = ``;
-  printWindow.document.head.innerHTML += printStyles;
-  await new Promise(resolve => setTimeout(resolve, 1000));
-  printWindow.print();
-}
+    }
+  </style>
+</head>
+<body>`;

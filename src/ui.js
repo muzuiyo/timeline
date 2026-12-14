@@ -3,7 +3,6 @@ import { exportTimelines } from "./core.js";
 import { formats } from "./type.js";
 
 export function showTsukkomiMenu(username) {
-  event.preventDefault();
   let checkboxes = [];
   // 如果已有菜单，先移除
   const existingMenu = document.getElementById("tsukkomi-export-menu");
@@ -89,8 +88,6 @@ export function showTsukkomiMenu(username) {
       margin-top: 5px;
     }
   `;
-  document.head.appendChild(style);
-
   // 创建遮罩层
   const overlay = document.createElement("div");
   overlay.style.cssText = `
@@ -106,6 +103,7 @@ export function showTsukkomiMenu(username) {
 
   // 创建菜单容器
   const menu = document.createElement("div");
+  menu.appendChild(style);
   menu.id = "tsukkomi-export-menu";
   menu.style.cssText = `
     position: fixed;
@@ -194,15 +192,7 @@ export function showTsukkomiMenu(username) {
       button.style.transform = "translateY(0)";
       button.style.boxShadow = "none";
     };
-    button.onclick = () => {
-      const selectedBoxes = [];
-      checkboxes.forEach(checkbox => {
-        if (checkbox.checked) {
-          selectedBoxes.push(checkbox);
-        }
-      });
-      exportTimelines(format.name.toLowerCase(), selectedBoxes, username);
-    };
+    button.onclick = () => exportTimelines(format.name.toLowerCase(), checkboxes, username);
     return button;
   });
   formatButtons.forEach((btn) => buttonContainer.appendChild(btn));
@@ -361,7 +351,7 @@ export function showLoading(message = "正在导出，请稍候...") {
       100% { transform: rotate(360deg); }
     }
   `;
-  document.head.appendChild(style);
+  loadingBox.appendChild(style);
 
   loadingBox.appendChild(loadingText);
   loadingBox.appendChild(spinner);

@@ -23,11 +23,12 @@ if (username) {
   exportLink.align = "absmiddle";
   exportLink.innerHTML = `
     <span class="tip">
-      📬 <a href="#" class="l">导出${displayName}的时间胶囊</a>
+      📬 <a href="#" class="l"></a>
     </span>
   `
   $("div#columnTimelineB").append(exportLink);
   const aElement = exportLink.querySelector("a.l");
+  aElement.textContent = `导出${displayName}的时间胶囊`;
   aElement.addEventListener("click", function (event) {
     event.preventDefault();
     showTsukkomiMenu(username);

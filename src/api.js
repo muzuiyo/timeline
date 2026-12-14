@@ -1,60 +1,47 @@
-// api 请求和文件下载
-
-import { timelineTypes } from "./type";
-
-// 获取用户所有吐槽时间线数据
 const baseUrl = "https://next.bgm.tv/p1";
 const proxyUrl = "https://proxy.lain.today/";
 const limit = 20;
 
-export async function getAllTsukomiTimelines(username) {
-  const apiUrl = `${proxyUrl}${baseUrl}/users/${username}/timeline`;
-  let lastId = null;
-  let hasMore = true;
-  let allTimelines = [];
-  try {
-    while (hasMore) {
-      let url = `${apiUrl}?limit=${limit}`;
-      if (lastId !== null) {
-        url += `&until=${lastId}`;
-      }
-      const response = await fetchWithRetry(url, 3, 1000);
-      if (!response.ok) {
-        console.error("获取完整时间线失败:", error);
-        alert("获取完整时间线失败，请检查控制台错误信息");
-        return allTimelines; 
-      }
-      const timelines = await response.json();
-      if (!timelines || timelines.length === 0) {
-        break;
-      }
-      for (const timeline of timelines) {
-        allTimelines.push(timeline);
-      }
-      if (timelines.length < limit) {
-        hasMore = false;
-        break;
-      }
-      lastId = timelines[timelines.length - 1].id;
-    }
-  } catch (error) {
-    console.error("获取完整时间线失败:", error);
-    alert("获取完整时间线失败，请检查控制台错误信息");
-    return allTimelines;
+export async function* getTimelinePages(username, categories) {
+  let apiUrl = `${proxyUrl}${baseUrl}/users/${username}/timeline?limit=${limit}`;
+  // 接口只支持单个 cat；多选（包括“其他”）共用一条分页链。
+  if (categories.size === 1) {
+    const [cat] = categories;
+    apiUrl += `&cat=${cat}`;
   }
-  // console.log(`获取到 ${tsukomiTimelines.length} 条吐槽时间线`);
-  return allTimelines;
+
+  let until = Infinity;
+  while (true) {
+    const url = until === Infinity ? apiUrl : `${apiUrl}&until=${until}`;
+    const page = await fetchWithRetry(url, 3, 1000);
+    if (!Array.isArray(page)) throw new Error("时间线响应格式错误");
+    if (page.length === 0) return;
+
+    // 按 ID 倒序分页，游标同时用于去重，无需保存历史 ID。
+    const previous = until;
+    const matches = [];
+    for (const item of page) {
+      if (!Number.isSafeInteger(item.id)) throw new Error("时间线 ID 无效");
+      if (item.id >= previous || item.id === until) continue;
+      if (item.id > until) throw new Error("时间线顺序异常");
+      until = item.id;
+      if (categories.has(item.cat)) matches.push(item);
+    }
+    if (until === previous) throw new Error("时间线分页游标未推进");
+    if (matches.length) yield matches;
+    if (page.length < limit) return;
+  }
 }
 
 // 带重试的fetch函数
 async function fetchWithRetry(url, maxRetries, delay) {
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      const response = await fetch(url);
+      const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(30000) });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
-      return response;
+      return await response.json();
     } catch (error) {
       if (attempt === maxRetries) {
         throw new Error(`请求失败，重试${maxRetries}次后仍失败: ${error.message}`);
